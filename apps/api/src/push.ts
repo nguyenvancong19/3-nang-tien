@@ -60,7 +60,7 @@ export class Alerts {
   private async deliver(payload: string, except?: string) {
     const subscriptions = await db.pushSubscription.findMany({
       where: {
-        user: { locked: false },
+        user: { locked: false, role: "USER" },
         userId: except ? { not: except } : undefined,
       },
     });

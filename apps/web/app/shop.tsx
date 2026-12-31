@@ -32,7 +32,7 @@ import {
 } from "./data";
 import Inventory from "./stock";
 import Orders from "./orders";
-import Admin from "./admin";
+import SettingsPanel, { Accounts } from "./admin";
 import { Chat, Stats } from "./social";
 
 let sound: AudioContext | undefined;
@@ -173,10 +173,11 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     [unread, mark] = useState(false);
   const [chatVersion, reloadChat] = useState(0);
   const user = useData<User>("auth/me", version, fail);
-  const config = useData<Config>("settings", version, fail);
-  const rows = useData<Stock[]>("inventory", version, fail);
-  const products = useData<Product[]>("products", version, fail);
-  const orders = useData<Order[]>("orders", version, fail);
+  const staff = user?.role === "USER";
+  const config = useData<Config>(staff ? "settings" : null, version, fail);
+  const rows = useData<Stock[]>(staff ? "inventory" : null, version, fail);
+  const products = useData<Product[]>(staff ? "products" : null, version, fail);
+  const orders = useData<Order[]>(staff ? "orders" : null, version, fail);
   const current = useRef({ tab, room });
   current.current = { tab, room };
   const sync = useCallback(() => {
@@ -184,7 +185,7 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     reloadChat((n) => n + 1);
   }, []);
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user || !staff) return;
     const socket = io({ auth: { token } });
     socket.on("connect", () => {
       online(true);
@@ -252,7 +253,7 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
       document.removeEventListener("visibilitychange", resume);
       clearInterval(timer);
     };
-  }, [token, user?.id, sync, admin]);
+  }, [token, user?.id, sync, admin, staff]);
   useEffect(() => {
     if (!config) return;
     const root = document.documentElement;
@@ -319,11 +320,11 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     if (index === 2) mark(false);
     window.scrollTo(0, 0);
   }
-  const ready = user && config && rows && products && orders;
+  const ready = staff && config && rows && products && orders;
   return (
     <main aria-busy={busy}>
       <header>
-        {admin ? (
+        {admin && staff ? (
           <a href="/" aria-label="Về kho">
             <ArrowLeft />
           </a>
@@ -333,21 +334,26 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
         <div className="grow">
           <b>{config?.shopName || "Ba Nàng Tiên"}</b>
           <small>
-            {user?.name} · {connected ? "Trực tuyến" : "Đang kết nối"}
+            {user?.name} ·{" "}
+            {user?.role === "ADMIN"
+              ? "Quản trị viên"
+              : connected
+                ? "Trực tuyến"
+                : "Đang kết nối"}
           </small>
         </div>
         {!connected && <WifiOff size={18} />}
-        {user?.role === "ADMIN" && !admin && (
+        {staff && !admin && (
           <a aria-label="Cài đặt" href="/admin/settings">
             <Settings />
           </a>
         )}
-        {user && <Notifications userId={user.id} />}
+        {user && staff && <Notifications userId={user.id} />}
         <button
           aria-label="Đăng xuất"
           onClick={async () => {
             try {
-              await disablePush().catch(() => {});
+              if (staff) await disablePush().catch(() => {});
             } finally {
               logout();
             }
@@ -384,14 +390,12 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
           </button>
         </aside>
       )}
-      {!ready ? (
+      {user?.role === "ADMIN" ? (
+        <Accounts {...{ save, version, fail }} />
+      ) : !ready ? (
         <p className="empty">Đang tải…</p>
       ) : admin ? (
-        user.role === "ADMIN" ? (
-          <Admin {...{ config, save, version, fail }} />
-        ) : (
-          <p>Chỉ quản trị viên được truy cập.</p>
-        )
+        <SettingsPanel {...{ config, save, version, fail }} />
       ) : (
         <>
           {tab === 0 && (

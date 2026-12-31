@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Config, User, Log, Save, fields, time, useData } from "./data";
 import { Sheet } from "./ui";
-export default function Admin({
+export default function Settings({
   config,
   save,
   version,
@@ -12,9 +12,8 @@ export default function Admin({
   version: number;
   fail: (s: string) => void;
 }) {
-  const users = useData<User[]>("admin/users", version, fail);
   const logs = useData<Log[]>("admin/logs", version, fail);
-  const [account, set] = useState<User | null>();
+
   const [scale, zoom] = useState(config.fontSizeScale);
   useEffect(() => zoom(config.fontSizeScale), [config.fontSizeScale]);
   const [bank, toggleBank] = useState(!!config.accountNo);
@@ -24,7 +23,7 @@ export default function Admin({
     <>
       <h1>Cài đặt hệ thống</h1>
       <div className="chips">
-        {["Cửa hàng", "Tài khoản", "Lịch sử"].map((k) => (
+        {["Cửa hàng", "Lịch sử"].map((k) => (
           <button key={k} aria-pressed={part === k} onClick={() => tab(k)}>
             {k}
           </button>
@@ -198,91 +197,6 @@ export default function Admin({
           ))}
           <button className="primary">Lưu cài đặt</button>
         </form>
-      ) : part === "Tài khoản" ? (
-        <>
-          <div className="panel">
-            {users
-              ?.filter((u) => u.role === "USER")
-              .map((u) => (
-                <article key={u.id}>
-                  <b>
-                    {u.name} · {u.username}
-                  </b>
-                  <div className="row">
-                    <button className="soft" onClick={() => set(u)}>
-                      Đặt lại mật khẩu
-                    </button>
-                    <button
-                      onClick={() =>
-                        save(
-                          "admin/users/" + u.id,
-                          { locked: !u.locked },
-                          "PATCH",
-                        )
-                      }
-                    >
-                      {u.locked ? "Mở khóa" : "Khóa"}
-                    </button>
-                  </div>
-                </article>
-              ))}
-          </div>
-          <button
-            className="primary"
-            disabled={!users || users.length >= 6}
-            onClick={() => set(null)}
-          >
-            Thêm tài khoản
-          </button>
-          {account !== undefined && (
-            <Sheet
-              title={account?.name || "Thêm tài khoản"}
-              close={() => set(undefined)}
-            >
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (
-                    await save(
-                      account ? "admin/users/" + account.id : "admin/users",
-                      Object.fromEntries(new FormData(e.currentTarget)),
-                      account ? "PATCH" : "POST",
-                    )
-                  )
-                    set(undefined);
-                }}
-              >
-                {!account && (
-                  <>
-                    <label>
-                      Họ tên
-                      <input name="name" required />
-                    </label>
-                    <label>
-                      Tên đăng nhập
-                      <input
-                        name="username"
-                        pattern="[a-z0-9_.\-]{2,40}"
-                        required
-                      />
-                    </label>
-                  </>
-                )}
-                <label>
-                  Mật khẩu mới
-                  <input
-                    type="password"
-                    required
-                    name="password"
-                    minLength={8}
-                    autoComplete="new-password"
-                  />
-                </label>
-                <button className="primary">Lưu tài khoản</button>
-              </form>
-            </Sheet>
-          )}
-        </>
       ) : (
         <div className="panel">
           {logs?.map((l) => (
@@ -312,6 +226,102 @@ export default function Admin({
           ))}
           {!logs?.length && <p className="empty">Chưa có lịch sử</p>}
         </div>
+      )}
+    </>
+  );
+}
+
+export function Accounts({
+  save,
+  version,
+  fail,
+}: {
+  save: Save;
+  version: number;
+  fail: (msg: string) => void;
+}) {
+  const users = useData<User[]>("admin/users", version, fail);
+  const [account, set] = useState<User | null>();
+  return (
+    <>
+      <h1>Quản lý tài khoản</h1>
+      <div className="panel">
+        {users
+          ?.filter((u) => u.role === "USER")
+          .map((u) => (
+            <article key={u.id}>
+              <b>
+                {u.name} · {u.username}
+              </b>
+              <div className="row">
+                <button className="soft" onClick={() => set(u)}>
+                  Đặt lại mật khẩu
+                </button>
+                <button
+                  onClick={() =>
+                    save("admin/users/" + u.id, { locked: !u.locked }, "PATCH")
+                  }
+                >
+                  {u.locked ? "Mở khóa" : "Khóa"}
+                </button>
+              </div>
+            </article>
+          ))}
+      </div>
+      <button
+        className="primary"
+        disabled={!users || users.length >= 6}
+        onClick={() => set(null)}
+      >
+        Thêm tài khoản
+      </button>
+      {account !== undefined && (
+        <Sheet
+          title={account?.name || "Thêm tài khoản"}
+          close={() => set(undefined)}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await save(
+                  account ? "admin/users/" + account.id : "admin/users",
+                  Object.fromEntries(new FormData(e.currentTarget)),
+                  account ? "PATCH" : "POST",
+                )
+              )
+                set(undefined);
+            }}
+          >
+            {!account && (
+              <>
+                <label>
+                  Họ tên
+                  <input name="name" required />
+                </label>
+                <label>
+                  Tên đăng nhập
+                  <input
+                    name="username"
+                    pattern="[a-z0-9_.\-]{2,40}"
+                    required
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              Mật khẩu mới
+              <input
+                type="password"
+                required
+                name="password"
+                minLength={8}
+                autoComplete="new-password"
+              />
+            </label>
+            <button className="primary">Lưu tài khoản</button>
+          </form>
+        </Sheet>
       )}
     </>
   );

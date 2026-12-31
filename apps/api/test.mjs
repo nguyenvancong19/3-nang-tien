@@ -34,13 +34,44 @@ const user = await call(admin, "admin/users", {
 });
 const token = (await call("", "auth/login", { username, password })).token;
 await call(token, "admin/users", undefined, "GET", 403);
-const [a, b] = [admin, token].map((token) =>
+await call(token, "admin/users/" + user.id, { locked: true }, "PATCH", 403);
+await call(
+  token,
+  "admin/users",
+  { username: "blocked", password, name: "Test" },
+  "POST",
+  403,
+);
+for (const path of [
+  "inventory",
+  "orders",
+  "admin/logs",
+  "settings",
+  "messages",
+  "reports",
+])
+  await call(admin, path, undefined, "GET", 403);
+await call(admin, "admin/settings", { shopName: key }, "PATCH", 403);
+await call(admin, "products", {}, "POST", 403);
+const otherName = "other" + key;
+await call(admin, "admin/users", {
+  username: otherName,
+  password,
+  name: "Other",
+});
+const other = (await call("", "auth/login", { username: otherName, password }))
+  .token;
+const [a, b, restricted] = [other, token, admin].map((token) =>
   io(host, { auth: { token }, reconnection: false }),
 );
 try {
-  await Promise.all([once(a, "connect"), once(b, "connect")]);
+  await Promise.all([
+    once(a, "connect"),
+    once(b, "connect"),
+    once(restricted, "connect_error"),
+  ]);
   const event = once(b, "settings:changed");
-  await call(admin, "admin/settings", { shopName: key }, "PATCH");
+  await call(other, "admin/settings", { shopName: key }, "PATCH");
   assert.equal((await event)[0].shopName, key);
   const product = await call(token, "products", {
     name: key,
@@ -67,7 +98,7 @@ try {
   const order = results.find((r) => r.status === "fulfilled").value;
   const available = async () =>
     Number(
-      (await call(admin, "inventory")).find((r) => r.id === stock.id).available,
+      (await call(other, "inventory")).find((r) => r.id === stock.id).available,
     );
   assert.equal(await available(), 0.4);
   const path = "orders/" + order.id;
@@ -83,10 +114,10 @@ try {
   );
   assert.equal(await available(), 0.7);
   const claims = await Promise.allSettled(
-    [token, admin].map((t) => call(t, path, { action: "claim" }, "PATCH")),
+    [token, other].map((t) => call(t, path, { action: "claim" }, "PATCH")),
   );
   assert.equal(claims.filter((r) => r.status === "fulfilled").length, 1);
-  const driver = claims[0].status === "fulfilled" ? token : admin;
+  const driver = claims[0].status === "fulfilled" ? token : other;
   const shared = once(a, "message:new");
   await b.timeout(5000).emitWithAck("message:send", { body: key });
   assert.equal((await shared)[0].body, key);
@@ -101,7 +132,7 @@ try {
   await call(driver, path, { action: "complete", payment: "CASH" }, "PATCH");
   assert.equal((await call(token, "reports")).cash, 100);
   assert(
-    (await call(admin, "admin/logs?orderId=" + order.id)).some(
+    (await call(other, "admin/logs?orderId=" + order.id)).some(
       (log) => log.action === "edit",
     ),
   );
@@ -122,5 +153,5 @@ try {
 } finally {
   a.close();
   b.close();
+  restricted.close();
 }
-

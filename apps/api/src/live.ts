@@ -56,7 +56,9 @@ export class Live {
         const origin = socket.handshake.headers.origin;
         if (origin && origin !== process.env.PUBLIC_ORIGIN) throw Error();
         const token = socket.handshake.auth.token;
-        socket.data = { ...(await authenticate(token)), token };
+        const session = await authenticate(token);
+        if (session.user.role !== "USER") throw Error();
+        socket.data = { ...session, token };
         next();
       } catch {
         next(Error("Unauthorized"));

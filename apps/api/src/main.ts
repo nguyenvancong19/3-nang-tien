@@ -26,6 +26,13 @@ import { authenticate, initialize } from "./core";
   providers: [Live, Alerts],
 })
 class App {}
+
+const accountHandlers = new Set<Function>([
+  Api.prototype.users,
+  Api.prototype.add,
+  Api.prototype.updateUser,
+]);
+
 export async function start() {
   await initialize();
   const app = await NestFactory.create(App, {
@@ -40,11 +47,11 @@ export async function start() {
       const { user } = await authenticate(
         req.headers.authorization?.match(/^Bearer (.+)$/)?.[1],
       );
-      if (
-        Reflect.getMetadata("path", ctx.getHandler())?.startsWith("admin/") &&
-        user.role !== "ADMIN"
-      )
-        throw new ForbiddenException();
+      const handler = ctx.getHandler();
+      if (handler !== Api.prototype.me) {
+        const requiredRole = accountHandlers.has(handler) ? "ADMIN" : "USER";
+        if (user.role !== requiredRole) throw new ForbiddenException();
+      }
       req.user = user;
       return true;
     },

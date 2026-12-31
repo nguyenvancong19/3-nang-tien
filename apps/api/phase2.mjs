@@ -54,8 +54,20 @@ async function call(path, data, method = data ? "POST" : "GET", fail = false) {
     : res.json();
 }
 try {
-  const login = await call("auth/login", {
+  const manager = await call("auth/login", {
     username: "admin",
+    password: process.env.ADMIN_PASSWORD,
+  });
+  token = manager.token;
+  const sender = "phase2sender";
+  if (!(await call("admin/users")).some((u) => u.username === sender))
+    await call("admin/users", {
+      username: sender,
+      name: "Sender",
+      password: process.env.ADMIN_PASSWORD,
+    });
+  const login = await call("auth/login", {
+    username: sender,
     password: process.env.ADMIN_PASSWORD,
   });
   token = login.token;
@@ -71,6 +83,7 @@ try {
       throw e;
     }),
   ]);
+  token = manager.token;
   const key = Date.now().toString();
   const username = "phase2device";
   if (!(await call("admin/users")).some((u) => u.username === username))

@@ -94,7 +94,7 @@ async (page) => {
       });
       await p.addInitScript(() => (window.confirm = () => true));
       await p.goto(url);
-      await fill(p, "username", p === a ? "admin" : "minh");
+      await fill(p, "username", p === a ? "lan" : "minh");
       await fill(p, "password", "isolated-password");
       await click(p, "Đăng nhập");
       await p.getByText(/Trực tuyến/).waitFor();

@@ -60,15 +60,21 @@ async (page) => {
       p.on("pageerror", (e) => errors.push(e.message));
       p.on("dialog", (d) => d.accept());
       if (p === b) {
-        await a.locator("header a").click();
-        await click(a, "Tài khoản");
-        await click(a, "Thêm tài khoản");
-        await fill(a, "name", "Minh");
-        await fill(a, "username", "minh");
+        await wait(a, "Quản lý tài khoản");
+        if (await a.getByLabel("Cài đặt", { exact: true }).count())
+          throw Error("Admin settings");
+        for (const username of ["minh", "lan"]) {
+          await click(a, "Thêm tài khoản");
+          await fill(a, "name", username === "minh" ? "Minh" : "Lan");
+          await fill(a, "username", username);
+          await fill(a, "password", "isolated-password");
+          await click(a, "Lưu tài khoản");
+          await a.locator("dialog").waitFor({ state: "hidden" });
+        }
+        await a.getByLabel("Đăng xuất", { exact: true }).click();
+        await fill(a, "username", "lan");
         await fill(a, "password", "isolated-password");
-        await click(a, "Lưu tài khoản");
-        await a.locator("dialog").waitFor({ state: "hidden" });
-        await a.goto(url);
+        await click(a, "Đăng nhập");
         await a.getByText(/Trực tuyến/).waitFor();
       }
       await p.goto(url);
@@ -76,10 +82,10 @@ async (page) => {
       await fill(p, "username", p === a ? "admin" : "minh");
       await fill(p, "password", "isolated-password");
       await click(p, "Đăng nhập");
-      await p.getByText(/Trực tuyến/).waitFor();
+      if (p === b) await p.getByText(/Trực tuyến/).waitFor();
     }
     await b.goto(url + "/admin/settings");
-    await wait(b, "Chỉ quản trị viên được truy cập.");
+    await wait(b, "Cài đặt hệ thống");
     if (
       (await b.evaluate(
         async () =>
