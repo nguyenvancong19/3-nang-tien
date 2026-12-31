@@ -149,6 +149,50 @@ try {
   assert.equal(await available(), 0.7);
   await call(admin, "admin/users/" + user.id, { locked: true }, "PATCH");
   await call(token, "auth/me", undefined, "GET", 401);
+  const me = await call(admin, "auth/me");
+  await call(admin, "admin/users/" + me.id, {}, "DELETE", 400);
+  await call(token, "admin/users/" + user.id, {}, "DELETE", 401);
+  await call(other, "admin/users/" + user.id, {}, "DELETE", 403);
+  await call(admin, "admin/users/" + user.id, { locked: false }, "PATCH");
+  const renamed = username + "x";
+  const updated = await call(
+    admin,
+    "admin/users/" + user.id,
+    { name: "Changed", username: renamed },
+    "PATCH",
+  );
+  assert.equal(updated.name, "Changed");
+  assert(!("passwordHash" in updated));
+  const fresh = (await call("", "auth/login", { username: renamed, password }))
+    .token;
+  await call(admin, "admin/users/" + user.id, {}, "DELETE");
+  await call(fresh, "auth/me", undefined, "GET", 401);
+  await call("", "auth/login", { username: renamed, password }, "POST", 401);
+  assert(!(await call(admin, "admin/users")).some((u) => u.id === user.id));
+  await call(admin, "admin/users/" + user.id, { locked: false }, "PATCH", 404);
+  await call(admin, "admin/users", {
+    username: renamed,
+    name: "New",
+    password,
+  });
+  await call(
+    other,
+    "auth/password",
+    { currentPassword: password, newPassword: password },
+    "PATCH",
+    403,
+  );
+  await call(
+    admin,
+    "auth/password",
+    { currentPassword: password, newPassword: "new-" + password },
+    "PATCH",
+  );
+  await call(admin, "auth/me", undefined, "GET", 401);
+  await call("", "auth/login", {
+    username: "admin",
+    password: "new-" + password,
+  });
   console.log("OK");
 } finally {
   a.close();

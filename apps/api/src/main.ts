@@ -31,6 +31,8 @@ const accountHandlers = new Set<Function>([
   Api.prototype.users,
   Api.prototype.add,
   Api.prototype.updateUser,
+  Api.prototype.removeUser,
+  Api.prototype.changeOwnPassword,
 ]);
 
 export async function start() {

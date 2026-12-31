@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Config, User, Log, Save, fields, time, useData } from "./data";
+import { Config, User, Log, Save, fields, time, useData, logout } from "./data";
 import { Sheet } from "./ui";
 export default function Settings({
   config,
@@ -242,6 +242,7 @@ export function Accounts({
 }) {
   const users = useData<User[]>("admin/users", version, fail);
   const [account, set] = useState<User | null>();
+  const [changing, setChanging] = useState(false);
   return (
     <>
       <h1>Quản lý tài khoản</h1>
@@ -252,10 +253,11 @@ export function Accounts({
             <article key={u.id}>
               <b>
                 {u.name} · {u.username}
+                {u.locked && " (Đã khóa)"}
               </b>
               <div className="row">
                 <button className="soft" onClick={() => set(u)}>
-                  Đặt lại mật khẩu
+                  Sửa
                 </button>
                 <button
                   onClick={() =>
@@ -263,6 +265,22 @@ export function Accounts({
                   }
                 >
                   {u.locked ? "Mở khóa" : "Khóa"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Xóa tài khoản " +
+                          u.username +
+                          "? Người này sẽ mất quyền truy cập. Lịch sử giao dịch vẫn được giữ.",
+                      )
+                    ) {
+                      save("admin/users/" + u.id, {}, "DELETE");
+                    }
+                  }}
+                >
+                  Xóa
                 </button>
               </div>
             </article>
@@ -275,6 +293,45 @@ export function Accounts({
       >
         Thêm tài khoản
       </button>
+      <button className="soft" onClick={() => setChanging(true)}>
+        Đổi mật khẩu admin
+      </button>
+      {changing && (
+        <Sheet title="Đổi mật khẩu admin" close={() => setChanging(false)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const values = new FormData(e.currentTarget);
+              if (
+                await save("auth/password", Object.fromEntries(values), "PATCH")
+              )
+                logout();
+            }}
+          >
+            <label>
+              Mật khẩu hiện tại
+              <input
+                type="password"
+                name="currentPassword"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            <label>
+              Mật khẩu mới
+              <input
+                type="password"
+                name="newPassword"
+                autoComplete="new-password"
+                required
+                minLength={8}
+                maxLength={72}
+              />
+            </label>
+            <button className="primary">Lưu và đăng xuất</button>
+          </form>
+        </Sheet>
+      )}
       {account !== undefined && (
         <Sheet
           title={account?.name || "Thêm tài khoản"}
@@ -283,37 +340,36 @@ export function Accounts({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              if (account && !data.get("password")) data.delete("password");
               if (
                 await save(
                   account ? "admin/users/" + account.id : "admin/users",
-                  Object.fromEntries(new FormData(e.currentTarget)),
+                  Object.fromEntries(data),
                   account ? "PATCH" : "POST",
                 )
               )
                 set(undefined);
             }}
           >
-            {!account && (
-              <>
-                <label>
-                  Họ tên
-                  <input name="name" required />
-                </label>
-                <label>
-                  Tên đăng nhập
-                  <input
-                    name="username"
-                    pattern="[a-z0-9_.\-]{2,40}"
-                    required
-                  />
-                </label>
-              </>
-            )}
             <label>
-              Mật khẩu mới
+              Họ tên
+              <input name="name" defaultValue={account?.name} required />
+            </label>
+            <label>
+              Tên đăng nhập
+              <input
+                name="username"
+                defaultValue={account?.username}
+                pattern="[a-z0-9_.\-]{2,40}"
+                required
+              />
+            </label>
+            <label>
+              {account ? "Mật khẩu mới (để trống nếu giữ nguyên)" : "Mật khẩu"}
               <input
                 type="password"
-                required
+                required={!account}
                 name="password"
                 minLength={8}
                 autoComplete="new-password"

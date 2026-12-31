@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Delete,
   Post,
   Patch,
   Req,
@@ -109,7 +110,7 @@ export class Api {
     return saved;
   }
   @Get("admin/users") users() {
-    return db.user.findMany({ select: profile });
+    return db.user.findMany({ where: { deletedAt: null }, select: profile });
   }
   @Post("admin/users") async add(@Body() input: unknown) {
     const data = z
@@ -117,7 +118,9 @@ export class Api {
       .parse(input);
     const passwordHash = await hash(data.password, 12);
     return transaction(async (tx) => {
-      check((await tx.user.count({ where: { role: "USER" } })) < 5);
+      check(
+        (await tx.user.count({ where: { role: "USER", deletedAt: null } })) < 5,
+      );
       return tx.user.create({
         data: { username: data.username, name: data.name, passwordHash },
         select: profile,
@@ -130,6 +133,7 @@ export class Api {
   ) {
     const { password: plain, ...values } = z
       .strictObject({
+        username: username.optional(),
         name: label.optional(),
         password: password.optional(),
         locked: z.boolean().optional(),
@@ -137,7 +141,7 @@ export class Api {
       .parse(body);
     const passwordHash = plain ? await hash(plain, 12) : undefined;
     const user = await db.user.update({
-      where: { id, role: "USER" },
+      where: { id, role: "USER", deletedAt: null },
       data: { ...values, passwordHash, sessionVersion: { increment: 1 } },
       select: profile,
     });
@@ -145,6 +149,49 @@ export class Api {
       await db.pushSubscription.deleteMany({ where: { userId: id } });
     this.live.server.in(id).disconnectSockets(true);
     return user;
+  }
+  @Delete("admin/users/:id") async removeUser(@Param("id") id: string) {
+    // Preserve foreign keys on orders, messages and cash settlements.
+    await transaction(async (tx) => {
+      await tx.user.update({
+        where: { id, role: "USER", deletedAt: null },
+        data: {
+          deletedAt: new Date(),
+          locked: true,
+          passwordHash: "",
+          username: "deleted:" + id,
+          sessionVersion: { increment: 1 },
+        },
+      });
+      await tx.pushSubscription.deleteMany({ where: { userId: id } });
+    });
+    this.live.server.in(id).disconnectSockets(true);
+    return { id };
+  }
+
+  @Patch("auth/password") async changeOwnPassword(
+    @Req() req: { user: Account },
+    @Body() input: unknown,
+  ) {
+    const data = z
+      .strictObject({ currentPassword: password, newPassword: password })
+      .parse(input);
+    const current = await db.user.findUniqueOrThrow({
+      where: { id: req.user.id, role: "ADMIN" },
+      select: { passwordHash: true, sessionVersion: true },
+    });
+    if (!(await compare(data.currentPassword, current.passwordHash)))
+      throw new UnauthorizedException();
+    const passwordHash = await hash(data.newPassword, 12);
+    await db.user.update({
+      where: {
+        id: req.user.id,
+        role: "ADMIN",
+        sessionVersion: current.sessionVersion,
+      },
+      data: { passwordHash, sessionVersion: { increment: 1 } },
+    });
+    return { changed: true };
   }
   @Get("admin/logs") logs(@Query("orderId") orderId?: string) {
     return db.auditLog.findMany({
