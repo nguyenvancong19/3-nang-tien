@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: seafood-family
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TZ
+        value: Asia/Ho_Chi_Minh

@@ -1,0 +1,12 @@
+:{$PORT:10000} {
+    handle /healthz {
+        reverse_proxy 127.0.0.1:3000
+    }
+    @backend path /api/* /socket.io/*
+    handle @backend {
+        reverse_proxy 127.0.0.1:3001
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3000
+    }
+}
