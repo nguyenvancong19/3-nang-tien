@@ -105,6 +105,14 @@ try {
   };
   token = receiver.token;
   await call("push/subscriptions", sub);
+  await call("push/test", { endpoint: sub.endpoint });
+  assert.equal(delivered.pop(), "chat");
+  await call(
+    "push/test",
+    { endpoint: sub.endpoint + "-unknown" },
+    "POST",
+    true,
+  );
   await call(
     "push/subscriptions",
     { ...sub, endpoint: "http://localhost:3101/" },
@@ -197,6 +205,7 @@ try {
       phone,
       name: "Lan",
       address: "Huế",
+      mapPin: "https://maps.app.goo.gl/somePin",
       items: [{ inventoryId, quantity: 1.2 }],
     });
   const o = await create();

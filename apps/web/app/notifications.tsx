@@ -9,11 +9,11 @@ const supported = () =>
   "Notification" in window &&
   "PushManager" in window;
 async function registration() {
-  const registration = await navigator.serviceWorker.getRegistration("/");
-  if (!registration?.active)
-    throw Error(
-      "Chưa có dịch vụ thông báo. Kiểm tra kết nối và mở lại ứng dụng.",
-    );
+  const registration =
+    (await navigator.serviceWorker.getRegistration("/")) ??
+    (await navigator.serviceWorker.register("/sw.js"));
+  if (!registration.active) return navigator.serviceWorker.ready;
+
   return registration;
 }
 export async function disablePush() {
@@ -85,7 +85,10 @@ export function Notifications({ userId }: { userId: string }) {
         return;
       }
       if (!key) return;
-      if ((await Notification.requestPermission()) !== "granted")
+      if (
+        Notification.permission !== "granted" &&
+        (await Notification.requestPermission()) !== "granted"
+      )
         throw Error(
           "Hãy cho phép thông báo trong cài đặt trình duyệt hoặc điện thoại.",
         );
@@ -113,17 +116,21 @@ export function Notifications({ userId }: { userId: string }) {
   return (
     <>
       <button
+        className="push-toggle"
         title="Thông báo"
         aria-label="Thông báo"
         onClick={() => open(true)}
       >
         {enabled ? <BellRing /> : <Bell />}
+        {!enabled && key && <span className="push-dot" aria-hidden="true" />}
       </button>
       {show && (
         <Sheet title="Thông báo trên máy này" close={() => open(false)}>
           <section className="stack">
             <p>
-              Nhận tin nhóm gia đình, đơn mới chờ giao và cảnh báo tồn thấp.
+              {enabled
+                ? "Đã bật thông báo trên thiết bị này."
+                : "Bật để nhận tin nhắn gia đình và đơn mới từ người khác, kể cả khi đóng app."}
             </p>
             {hint && <p role="status">{hint}</p>}
             {key && (
@@ -137,6 +144,30 @@ export function Notifications({ userId }: { userId: string }) {
                   : enabled
                     ? "Tắt thông báo"
                     : "Bật thông báo"}
+              </button>
+            )}
+            {enabled && (
+              <button
+                className="soft"
+                disabled={busy}
+                onClick={async () => {
+                  lock(true);
+                  try {
+                    const sub = await (
+                      await registration()
+                    ).pushManager.getSubscription();
+                    if (!sub)
+                      throw Error("Hãy bật lại thông báo trên máy này.");
+                    await api("push/test", { endpoint: sub.endpoint });
+                    info("Đã gửi thử. Hãy kiểm tra trung tâm thông báo.");
+                  } catch (error) {
+                    info((error as Error).message);
+                  } finally {
+                    lock(false);
+                  }
+                }}
+              >
+                Gửi thông báo thử
               </button>
             )}
             <small>

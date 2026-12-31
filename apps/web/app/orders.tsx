@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { MapPin, Phone, Plus, MessageCircle, Trash2 } from "lucide-react";
+import { MapPin, Phone, Plus, Trash2 } from "lucide-react";
 import { Config, Order, Stock, Save, money, time, fields } from "./data";
+import { DeliveryMap, directions } from "./delivery-map";
 import { Directory, ContactFields } from "./customers";
 import { PaymentInfo, AttachOrder, Trash } from "./order-tools";
 import { FilePicker } from "./media";
@@ -12,7 +13,6 @@ type Props = Refresh & {
   config: Config;
   save: Save;
   userId: string;
-  chat: (id: string) => void;
 };
 const states = {
   PENDING: "Chờ giao",
@@ -72,6 +72,12 @@ function Editor({
         const details = {
           photoIds,
           ...customer,
+          ...(f.has("mapPin")
+            ? { mapPin: String(f.get("mapPin")).trim() || null }
+            : {}),
+          ...(f.has("address")
+            ? { address: String(f.get("address")).trim() || null }
+            : {}),
           notes: allNotes,
           items: items.map((i) => ({
             inventoryId: i.inventoryId,
@@ -100,6 +106,16 @@ function Editor({
         }}
         {...{ config, version, fail }}
       />
+      {config.fields.includes("address") && (
+        <DeliveryMap
+          address={contact.address}
+          change={(address) => setContact({ ...contact, address })}
+          key={contact.phone === (order?.phone ?? "") ? "original" : "changed"}
+          initialPin={
+            contact.phone === (order?.phone ?? "") ? (order?.mapPin ?? "") : ""
+          }
+        />
+      )}
       <label>
         Thêm hải sản
         <select
@@ -233,7 +249,7 @@ function Editor({
   );
 }
 export default function Orders(props: Props) {
-  const { orders, save, chat, userId, version, fail, config } = props;
+  const { orders, save, userId, version, fail, config } = props;
   const [status, filter] = useState(""),
     [modal, open] = useState(""),
     [chosen, choose] = useState<Order>();
@@ -312,17 +328,23 @@ export default function Orders(props: Props) {
                   {o.phone}
                 </a>
               )}
-              {o.address && (
+              {o.mapPin && o.address && (
                 <a
                   target="_blank"
                   rel="noopener noreferrer"
-                  href={
-                    "https://www.google.com/maps/search/?api=1&query=" +
-                    encodeURIComponent(o.address)
-                  }
+                  href={directions(o.address, config.shopAddress)}
+                >
+                  Chỉ đường theo địa chỉ
+                </a>
+              )}
+              {(o.address || o.mapPin) && (
+                <a
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={o.mapPin || directions(o.address!, config.shopAddress)}
                 >
                   <MapPin />
-                  Chỉ đường
+                  {o.mapPin ? "Mở ghim Google Maps" : "Chỉ đường"}
                 </a>
               )}
               <button
@@ -353,10 +375,6 @@ export default function Orders(props: Props) {
                 {(o.photoIds?.length ?? 0) > 0
                   ? " (" + o.photoIds.length + ")"
                   : ""}
-              </button>
-              <button onClick={() => chat(o.id)}>
-                <MessageCircle />
-                Chat
               </button>
               {active && (
                 <button

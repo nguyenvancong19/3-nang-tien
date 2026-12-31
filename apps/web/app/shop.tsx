@@ -164,7 +164,6 @@ function tabIndex(search: string) {
 }
 function Workspace({ token, admin }: { token: string; admin: boolean }) {
   const [tab, select] = useState(() => tabIndex(location.search)),
-    [room, setRoom] = useState(""),
     [version, refresh] = useState(0),
     [connected, online] = useState(false),
     [presence, setPresence] = useState<string[]>([]),
@@ -172,25 +171,89 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     [error, fail] = useState(""),
     [unread, mark] = useState(false);
   const [chatVersion, reloadChat] = useState(0);
-  const user = useData<User>("auth/me", version, fail);
+  const [profileVersion, refreshProfile] = useState(0);
+  const user = useData<User>("auth/me", profileVersion, fail);
   const [profileOpen, showProfile] = useState(false);
   const staff = user?.role === "USER";
-  const config = useData<Config>(staff ? "settings" : null, version, fail);
-  const rows = useData<Stock[]>(staff ? "inventory" : null, version, fail);
-  const products = useData<Product[]>(staff ? "products" : null, version, fail);
-  const orders = useData<Order[]>(staff ? "orders" : null, version, fail);
-  const current = useRef({ tab, room });
-  current.current = { tab, room };
+  const [configVersion, refreshConfig] = useState(0);
+  const config = useData<Config>(
+    staff ? "settings" : null,
+    configVersion,
+    fail,
+  );
+  const rows = useData<Stock[]>(
+    staff && !admin ? "inventory" : null,
+    version,
+    fail,
+  );
+  const [productVersion, refreshProducts] = useState(0);
+  const products = useData<Product[]>(
+    staff && !admin ? "products" : null,
+    productVersion,
+    fail,
+  );
+  const orders = useData<Order[]>(
+    staff && !admin ? "orders" : null,
+    version,
+    fail,
+  );
+  const [statsOpened, openStats] = useState(tab === 3);
+  const statsVersion = useRef(version);
+  if (tab === 3) statsVersion.current = version;
+  const [chatOpened, openChat] = useState(tab === 2);
+  const [messages, setMessages] = useState<Message[]>();
+  const receive = useCallback((m: Message) => {
+    setMessages((prev) =>
+      prev && !prev.some((x) => x.id === m.id)
+        ? [m, ...prev].slice(0, 100)
+        : prev,
+    );
+  }, []);
+  const current = useRef(tab);
+  current.current = tab;
+  useEffect(() => {
+    if (!staff || !chatOpened) return;
+    let active = true;
+    api<Message[]>("messages")
+      .then((history) => {
+        if (active)
+          setMessages((prev) => {
+            const recent =
+              prev?.filter(
+                (m) =>
+                  !history.some((h) => h.id === m.id) &&
+                  (!history.length || m.createdAt > history[0].createdAt),
+              ) ?? [];
+            return [...recent, ...history].slice(0, 100);
+          });
+      })
+      .catch((e) => {
+        if (active) fail(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [staff, chatOpened, chatVersion]);
   const sync = useCallback(() => {
+    refreshProducts((n) => n + 1);
+    refreshConfig((n) => n + 1);
+    refreshProfile((n) => n + 1);
     refresh((n) => n + 1);
     reloadChat((n) => n + 1);
   }, []);
   useEffect(() => {
     if (!user || !staff) return;
-    const socket = io({ auth: { token } });
+    const socket = io({
+      auth: { token },
+      transports: ["websocket", "polling"],
+      tryAllTransports: true,
+    });
+    let connectedOnce = false;
+    const startedAt = Date.now();
     socket.on("connect", () => {
       online(true);
-      sync();
+      if (connectedOnce || Date.now() - startedAt > 5000) sync();
+      connectedOnce = true;
     });
     socket.on("disconnect", (reason) => {
       online(false);
@@ -200,8 +263,15 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
       if (e.message === "Unauthorized") sync();
     });
     socket.on("presence", setPresence);
-    socket.on("settings:changed", sync);
-    const reload = () => refresh((n) => n + 1);
+    socket.on("settings:changed", () => refreshConfig((n) => n + 1));
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const reload = () => {
+      if (!pending)
+        pending = setTimeout(() => {
+          pending = undefined;
+          refresh((n) => n + 1);
+        }, 100);
+    };
     for (const name of [
       "settlements:changed",
       "reports:changed",
@@ -214,7 +284,7 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
         if (
           document.querySelector("dialog[open],.composer .preview") ||
           document.querySelector<HTMLInputElement>(
-            ".composer input[aria-label]",
+            '.composer input[aria-label="Tin nhắn"]',
           )?.value
         ) {
           if (target === 2) mark(true);
@@ -224,37 +294,34 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
       }
     }
     navigator.serviceWorker?.addEventListener("message", notification);
-    socket.on("orders:changed", () => {
-      reloadChat((n) => n + 1);
-      reload();
-    });
+    socket.on("products:changed", () => refreshProducts((n) => n + 1));
+    socket.on("orders:changed", reload);
     socket.on("inventory:changed", reload);
     socket.on("message:new", (m: Message) => {
       if (m.sender.id !== user.id) {
         if (!document.hidden) ding();
-        if (
-          current.current.tab !== 2 ||
-          current.current.room !== (m.orderId || "")
-        )
-          mark(true);
+        if (current.current !== 2 || document.hidden) mark(true);
       }
-      reloadChat((n) => n + 1);
+      receive(m);
     });
     function resume() {
       if (!document.hidden) {
-        sync();
         if (!socket.connected) socket.connect();
+        else sync();
       }
     }
     document.addEventListener("visibilitychange", resume);
-    const timer = setInterval(resume, 60000);
+    const timer = setInterval(() => {
+      if (!socket.connected) resume();
+    }, 60000);
     return () => {
+      clearTimeout(pending);
       socket.disconnect();
       navigator.serviceWorker?.removeEventListener("message", notification);
       document.removeEventListener("visibilitychange", resume);
       clearInterval(timer);
     };
-  }, [token, user?.id, sync, admin, staff]);
+  }, [token, user?.id, sync, admin, staff, receive]);
   useEffect(() => {
     if (!config) return;
     const root = document.documentElement;
@@ -294,14 +361,18 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     fail("");
     try {
       const started = Date.now();
-      const result = await api<{ undoId?: string; undoUntil?: string }>(
-        path,
-        data,
-        method,
-      );
+      const result = await api<
+        { undoId?: string; undoUntil?: string } & Partial<Message>
+      >(path, data, method);
       if (result.undoId && result.undoUntil)
         setUndo({ path, id: result.undoId, end: started + 8000 });
-      if (path === "messages") reloadChat((n) => n + 1);
+      if (path === "messages") {
+        const msg = result as Message;
+        if (msg.id && msg.sender) receive(msg);
+        else reloadChat((n) => n + 1);
+      } else if (path === "products") refreshProducts((n) => n + 1);
+      else if (path === "admin/settings") refreshConfig((n) => n + 1);
+      else if (path === "auth/me") refreshProfile((n) => n + 1);
       else refresh((n) => n + 1);
       return true;
     } catch (e) {
@@ -313,15 +384,22 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
       lock(false);
     }
   };
-  function go(index: number, id = "") {
+  function go(index: number) {
     if (location.search.includes("tab=")) history.replaceState(null, "", "/");
 
     select(index);
-    setRoom(id);
-    if (index === 2) mark(false);
+    if (index === 3) openStats(true);
+
+    if (index === 2) {
+      openChat(true);
+      mark(false);
+    }
     window.scrollTo(0, 0);
   }
-  const ready = staff && config && rows && products && orders;
+  const ready =
+    staff &&
+    ((tab >= 2 && !admin) ||
+      (config && (admin || (rows && (tab === 0 ? products : orders)))));
   return (
     <main aria-busy={busy}>
       <header>
@@ -393,7 +471,7 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
           {error} · Thử lại
         </button>
       )}
-      {undo && seconds > 0 && tab === 1 && (
+      {undo && seconds > 0 && tab === 1 && config && rows && orders && (
         <aside role="status" className="undo">
           Đơn #{undo.path.slice(-6)}
           <button
@@ -410,32 +488,32 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
         <Accounts {...{ save, version, fail }} />
       ) : !ready ? (
         <p className="empty">Đang tải…</p>
-      ) : admin ? (
+      ) : admin && config ? (
         <SettingsPanel {...{ config, save, version, fail }} />
       ) : (
         <>
-          {tab === 0 && (
+          {tab === 0 && config && rows && products && (
             <Inventory {...{ rows, products, config, save, version, fail }} />
           )}
-          {tab === 1 && (
+          {tab === 1 && config && rows && orders && (
             <Orders
               {...{ rows, orders, config, save, version, fail }}
               userId={user.id}
-              chat={(id) => go(2, id)}
             />
           )}
           {tab === 2 && (
             <Chat
-              key={room}
-              room={room}
-              back={() => go(1)}
+              messages={messages}
               count={presence.length}
               id={user.id}
-              version={chatVersion}
-              {...{ fail, save }}
+              save={save}
             />
           )}
-          {tab === 3 && <Stats {...{ version, fail, save }} />}
+          {statsOpened && (
+            <section hidden={tab !== 3}>
+              <Stats version={statsVersion.current} {...{ fail, save }} />
+            </section>
+          )}
           <nav>
             {tabs.map((Icon, i) => (
               <button

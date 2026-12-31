@@ -7,6 +7,7 @@ export type User = Person & {
 };
 export type Config = {
   shopName: string;
+  shopAddress: string | null;
   bankId: string | null;
   accountNo: string | null;
   accountName: string | null;
@@ -39,6 +40,7 @@ export type Stock = {
   price: string;
 };
 export type Order = {
+  mapPin?: string | null;
   id: string;
   updatedAt: string;
   createdAt: string;

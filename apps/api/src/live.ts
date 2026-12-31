@@ -12,26 +12,19 @@ import { authenticate, db, label, person, Account } from "./core";
 import { z } from "zod";
 
 export async function send(user: Account, input: unknown) {
-  const {
-    body = "",
-    photoId,
-    orderId = null,
-  } = z
+  const { body = "", photoId } = z
     .strictObject({
       body: z.string().trim().max(2000).optional(),
       photoId: label.optional(),
+      // Accept older clients but always publish in the family chat.
       orderId: label.nullish(),
     })
     .parse(input);
   check(body || photoId);
   return transaction(async (tx) => {
     if (photoId) await attach(tx, user.id, [photoId]);
-    if (orderId)
-      await tx.order.findUniqueOrThrow({
-        where: { id: orderId, deletedAt: null },
-      });
     return tx.message.create({
-      data: { body, photoId, orderId, senderId: user.id },
+      data: { body, photoId, senderId: user.id },
       include: { sender: { select: person } },
     });
   });
@@ -41,13 +34,12 @@ export class Live {
   constructor(private alerts: Alerts) {}
   broadcast(message: Awaited<ReturnType<typeof send>>) {
     this.server.emit("message:new", message);
-    if (!message.orderId)
-      this.alerts.notify(
-        "chat",
-        "Nhóm gia đình",
-        message.sender.name + " đã gửi tin nhắn",
-        message.senderId,
-      );
+    this.alerts.notify(
+      "chat",
+      "Nhóm gia đình",
+      message.sender.name + " đã gửi tin nhắn",
+      message.senderId,
+    );
   }
   @WebSocketServer() server!: Server;
   afterInit(server: Server) {

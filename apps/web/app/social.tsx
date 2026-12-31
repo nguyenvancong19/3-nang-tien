@@ -2,29 +2,20 @@ import { useState, useEffect, useRef } from "react";
 import { Photo, FilePicker } from "./media";
 import { Settlement } from "./settlements";
 import { businessDay } from "./data";
-import { Send, ArrowLeft } from "lucide-react";
+import { Send } from "lucide-react";
 import { Report, Message, time, money, useData, Save } from "./data";
 type Refresh = { version: number; fail: (s: string) => void };
 export function Chat({
-  version,
-  fail,
-  room,
-  back,
+  messages,
   id,
   count,
   save,
-}: Refresh & {
-  room: string;
-  back: () => void;
+}: {
+  messages: Message[] | undefined;
   id: string;
   count: number;
   save: Save;
 }) {
-  const messages = useData<Message[]>(
-    "messages" + (room ? "?orderId=" + room : ""),
-    version,
-    fail,
-  );
   const [ids, photos] = useState<string[]>([]),
     [busy, lock] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -34,30 +25,39 @@ export function Chat({
   return (
     <>
       <div className="row">
-        {room && (
-          <button onClick={back}>
-            <ArrowLeft />
-            Đơn
-          </button>
-        )}
-        <h1>{room ? "#" + room.slice(-6) : "Gia đình"}</h1>
-        <small>{count} online</small>
+        <h1>Gia đình</h1>
+        <small>{count} trực tuyến</small>
       </div>
       <div className={ids.length ? "thread pending-media" : "thread"}>
+        {!messages && <p role="status">Đang tải tin nhắn…</p>}
         {messages
           ?.slice()
           .reverse()
           .map((m) => (
             <div key={m.id} className={m.sender.id === id ? "mine" : "bubble"}>
-              <small>
-                {m.sender.name} · {time(m.createdAt)}
-              </small>
+              <div className="chat-author">
+                {m.sender.id !== id && (
+                  <span aria-hidden="true">
+                    {m.sender.name
+                      .trim()
+                      .split(/\s+/)
+                      .pop()
+                      ?.slice(0, 1)
+                      .toUpperCase()}
+                  </span>
+                )}
+                <strong>{m.sender.id === id ? "Bạn" : m.sender.name}</strong>
+                <time dateTime={m.createdAt}>{time(m.createdAt)}</time>
+              </div>
+              {m.orderId && <small>Tin cũ · Đơn #{m.orderId.slice(-6)}</small>}
               {m.photoId && <Photo id={m.photoId} />}
               <p>{m.body}</p>
               {m.sender.id === id && <small>✓ Đã gửi</small>}
             </div>
           ))}
-        {!messages?.length && <p className="empty">Chưa có tin nhắn</p>}
+        {messages && !messages.length && (
+          <p className="empty">Chưa có tin nhắn</p>
+        )}
         <div ref={end} />
       </div>
       <form
@@ -74,7 +74,6 @@ export function Chat({
             (await save("messages", {
               body,
               photoId: ids[0],
-              orderId: room || null,
             }))
           ) {
             if (input.value.trim() === body) input.value = "";

@@ -61,6 +61,25 @@ const form = z.strictObject({
   phone: label.nullish(),
   photoIds: attachments.optional(),
   address: z.string().trim().min(1).max(500).nullish(),
+  mapPin: z
+    .url({
+      protocol: /^https$/,
+      hostname:
+        /^(maps\.app\.goo\.gl|maps\.google\.com|(www\.)?google\.com(\.vn)?)$/,
+    })
+    .max(2048)
+    .refine((value) => {
+      const url = new URL(value);
+      return (
+        !url.username &&
+        !url.password &&
+        !url.port &&
+        (url.hostname === "maps.app.goo.gl" ||
+          url.hostname === "maps.google.com" ||
+          url.pathname.startsWith("/maps/"))
+      );
+    })
+    .nullish(),
   notes: z.array(label).max(30).optional(),
   items: z.array(line).min(1).max(60),
 });

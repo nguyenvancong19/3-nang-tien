@@ -427,7 +427,10 @@ pre {
 }
 .bubble {
   align-self: flex-start;
-  background: white;
+  background: #e2efff;
+  color: #122e4a;
+  border: 1px solid #abcbe9;
+  box-shadow: 0 2px 4px #1837500d;
   border-radius: 18px 18px 18px 4px;
 }
 .mine small {
@@ -773,4 +776,68 @@ header .grow .profile-link {
 }
 .profile-link svg {
   flex-shrink: 0;
+}
+
+.chat-author {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.88rem;
+}
+.chat-author span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: #154e80;
+  color: white;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.chat-author time {
+  font-size: 0.76rem;
+  margin-left: auto;
+}
+.bubble strong {
+  color: #10477d;
+}
+.bubble small {
+  color: #375676;
+}
+.thread .bubble p,
+.thread .mine p {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.thread .chat-author strong {
+  overflow-wrap: anywhere;
+}
+
+.delivery-map {
+  padding: 0 0 10px;
+}
+.delivery-map a,
+.delivery-map summary {
+  color: #075b68;
+  font-weight: 600;
+  display: block;
+  padding: 10px 0;
+}
+.delivery-map small {
+  display: block;
+  line-height: 1.45;
+}
+.push-toggle {
+  position: relative;
+}
+.push-dot {
+  position: absolute;
+  right: 4px;
+  top: 5px;
+  background: #db4c22;
+  border: 2px solid white;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
 }

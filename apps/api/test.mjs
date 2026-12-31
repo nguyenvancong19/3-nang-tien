@@ -71,7 +71,12 @@ try {
     once(restricted, "connect_error"),
   ]);
   const event = once(b, "settings:changed");
-  await call(other, "admin/settings", { shopName: key }, "PATCH");
+  await call(
+    other,
+    "admin/settings",
+    { shopName: key, shopAddress: "TP Huế" },
+    "PATCH",
+  );
   assert.equal((await event)[0].shopName, key);
   const product = await call(token, "products", {
     name: key,
@@ -85,8 +90,23 @@ try {
     price: 200,
   });
   const items = [{ inventoryId: stock.id, quantity: 0.8 }];
+  await call(
+    token,
+    "orders",
+    {
+      requestId: crypto.randomUUID(),
+      items,
+      mapPin: "https://maps.app.goo.gl.fake.example/test",
+    },
+    "POST",
+    400,
+  );
   const create = () =>
-    call(token, "orders", { requestId: crypto.randomUUID(), items });
+    call(token, "orders", {
+      requestId: crypto.randomUUID(),
+      items,
+      mapPin: "https://maps.app.goo.gl/test",
+    });
   const changed = once(a, "inventory:changed");
   const results = await Promise.allSettled([create(), create()]);
   await changed;
@@ -96,6 +116,7 @@ try {
     /Dữ liệu|409|P2034/,
   );
   const order = results.find((r) => r.status === "fulfilled").value;
+  assert.equal(order.mapPin, "https://maps.app.goo.gl/test");
   const available = async () =>
     Number(
       (await call(other, "inventory")).find((r) => r.id === stock.id).available,
@@ -126,7 +147,12 @@ try {
   await a
     .timeout(5000)
     .emitWithAck("message:send", { body: key, orderId: order.id });
-  assert.equal((await received)[0].body, key);
+  const familyMessage = (await received)[0];
+  assert.equal(familyMessage.body, key);
+  assert.equal(familyMessage.orderId, null);
+  assert(
+    (await call(token, "messages")).some((m) => m.id === familyMessage.id),
+  );
   console.log("Chat ms", Date.now() - start);
   assert(Date.now() - start < 5000);
   await call(driver, path, { action: "complete", payment: "CASH" }, "PATCH");

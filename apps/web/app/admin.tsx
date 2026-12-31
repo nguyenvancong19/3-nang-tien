@@ -1,3 +1,4 @@
+import { AdministrativeArea } from "./delivery-map";
 import { useEffect, useState } from "react";
 import { Config, User, Log, Save, fields, time, useData, logout } from "./data";
 import { Sheet } from "./ui";
@@ -12,6 +13,7 @@ export default function Settings({
   version: number;
   fail: (s: string) => void;
 }) {
+  const [shopAddress, setAddress] = useState(config.shopAddress ?? "");
   const logs = useData<Log[]>("admin/logs", version, fail);
 
   const [scale, zoom] = useState(config.fontSizeScale);
@@ -49,6 +51,7 @@ export default function Settings({
               "admin/settings",
               {
                 shopName: f.get("shopName"),
+                shopAddress: String(f.get("shopAddress")).trim() || null,
                 bankId: bank ? String(f.get("bankId")).trim() : null,
                 accountNo: bank ? String(f.get("accountNo")).trim() : null,
                 accountName: bank ? String(f.get("accountName")).trim() : null,
@@ -70,6 +73,17 @@ export default function Settings({
             Tên cửa hàng
             <input name="shopName" required defaultValue={config.shopName} />
           </label>
+          <label>
+            Địa chỉ quán (điểm đi Google Maps)
+            <input
+              name="shopAddress"
+              maxLength={500}
+              placeholder="Số nhà, đường, phường/xã, tỉnh/thành"
+              value={shopAddress}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </label>
+          <AdministrativeArea address={shopAddress} change={setAddress} />
           <label>
             Logo (URL HTTPS)
             <input

@@ -172,16 +172,16 @@ async (page) => {
       )
         throw Error("filters clipped");
     }
-    await row.getByText("Chat").click();
-    await other.getByText("Chat").click();
+    if (await row.getByText("Chat").count())
+      throw Error("Unexpected order chat");
+    for (const p of [a, b]) await p.locator("nav button").nth(2).click();
     async function send(p, q, msg, kind) {
       await p.locator(".composer input").fill(msg);
       await measure(p, p.locator(".composer button"), q, msg, kind);
     }
-    await send(a, b, "Giao giúp chị Lan " + key, "orderChat");
-    await send(b, a, "Đã nhận " + key, "orderChat");
-    await snap(a, "05-order-chat");
-    for (const p of [a, b]) await p.locator("nav button").nth(2).click();
+    await send(a, b, "Giao giúp chị Lan " + key, "chat");
+    await send(b, a, "Đã nhận " + key, "chat");
+    await snap(a, "05-family-chat");
     for (let i = 0; i < 5; i++) {
       await send(a, b, "Đơn " + key + " · " + i, "chat");
       await send(b, a, "Đã giao " + key + " · " + i, "chat");

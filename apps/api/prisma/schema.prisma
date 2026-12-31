@@ -45,6 +45,7 @@ model User {
 }
 
 model AppSetting {
+  shopAddress String?
   bankId            String?
   accountNo         String?
   accountName       String?
@@ -94,6 +95,7 @@ model DailyInventory {
 }
 
 model Order {
+  mapPin String?
   customerId   String?
   customer     Customer?       @relation(fields: [customerId], references: [id])
   photoIds     String[]        @default([])
@@ -152,6 +154,7 @@ model Message {
   createdAt DateTime @default(now())
 
   @@index([orderId, createdAt])
+  @@index([createdAt])
 }
 
 model AuditLog {

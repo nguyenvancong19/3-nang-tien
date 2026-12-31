@@ -7,6 +7,7 @@ import {
   Body,
   Injectable,
   ServiceUnavailableException,
+  BadRequestException,
 } from "@nestjs/common";
 import { z } from "zod";
 import * as push from "web-push";
@@ -42,6 +43,7 @@ export class Alerts {
       if (!subject || !/^(https:\/\/|mailto:)/.test(subject))
         throw Error("Set VAPID_SUBJECT to mailto: or HTTPS");
       push.setVapidDetails(subject, this.publicKey, privateKey);
+      console.info("Web Push configured for family notifications");
     } else if (this.publicKey || privateKey) throw Error("Missing VAPID key");
   }
   notify(
@@ -64,18 +66,23 @@ export class Alerts {
         userId: except ? { not: except } : undefined,
       },
     });
-    for (const { id, endpoint, p256dh, auth, updatedAt } of subscriptions) {
-      try {
-        await this.send({ endpoint, keys: { p256dh, auth } }, payload, {
-          TTL: 300,
-          timeout: 5000,
-        });
-      } catch (e) {
-        if (e instanceof push.WebPushError && [404, 410].includes(e.statusCode))
-          await db.pushSubscription.deleteMany({ where: { id, updatedAt } });
-        else console.warn("Push delivery failed");
-      }
-    }
+    await Promise.all(
+      subscriptions.map(async ({ id, endpoint, p256dh, auth, updatedAt }) => {
+        try {
+          await this.send({ endpoint, keys: { p256dh, auth } }, payload, {
+            TTL: 300,
+            timeout: 5000,
+          });
+        } catch (e) {
+          if (
+            e instanceof push.WebPushError &&
+            [404, 410].includes(e.statusCode)
+          )
+            await db.pushSubscription.deleteMany({ where: { id, updatedAt } });
+          else console.warn("Push delivery failed");
+        }
+      }),
+    );
   }
   async low(
     changes: {
@@ -113,6 +120,36 @@ export class Subscriptions {
   constructor(private alerts: Alerts) {}
   @Get("key") key() {
     return { publicKey: this.alerts.publicKey || null };
+  }
+  @Post("test") async test(
+    @Req() req: { user: Account },
+    @Body() input: unknown,
+  ) {
+    const { endpoint: url } = z.strictObject({ endpoint }).parse(input);
+    const subscription = await db.pushSubscription.findFirst({
+      where: { userId: req.user.id, endpoint: url },
+      select: { endpoint: true, p256dh: true, auth: true },
+    });
+    if (!subscription || !this.alerts.publicKey)
+      throw new BadRequestException("Hãy bật lại thông báo trên thiết bị này.");
+    const { endpoint: target, p256dh, auth } = subscription;
+    try {
+      await this.alerts.send(
+        { endpoint: target, keys: { p256dh, auth } },
+        JSON.stringify({
+          kind: "chat",
+          title: "Thông báo thử",
+          body: "Thiết bị đã nhận được thông báo từ ứng dụng.",
+          url: "/?tab=chat",
+        }),
+        { TTL: 60, timeout: 5000 },
+      );
+      return { sent: true };
+    } catch {
+      throw new ServiceUnavailableException(
+        "Không gửi được. Hãy tắt và bật lại thông báo trên thiết bị này.",
+      );
+    }
   }
   @Post("subscriptions") async subscribe(
     @Req() req: { user: Account },

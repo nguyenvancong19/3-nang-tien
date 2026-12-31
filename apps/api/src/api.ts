@@ -39,6 +39,7 @@ const list = z
 const settings = z
   .strictObject({
     shopName: label,
+    shopAddress: z.string().trim().min(1).max(500).nullable(),
     logo: z
       .url({ protocol: /^https$/ })
       .max(2048)
@@ -245,16 +246,18 @@ export class Api {
         config.units.includes(data.unit),
     );
     const product = await db.product.create({ data });
-    this.live.server.emit("inventory:changed");
+    this.live.server.emit("products:changed");
     return product;
   }
   @Get("inventory") async inventory(@Query("day") date?: string) {
     const day = date ? new Date(z.iso.date().parse(date)) : today();
-    const config = await this.settings();
-    const rows = await db.dailyInventory.findMany({
-      where: { day },
-      include: { product: true },
-    });
+    const [config, rows] = await Promise.all([
+      this.settings(),
+      db.dailyInventory.findMany({
+        where: { day },
+        include: { product: true },
+      }),
+    ]);
     return rows.map((row) => ({
       ...row,
       cost: config.showCost ? row.cost : undefined,
@@ -294,7 +297,7 @@ export class Api {
   ) {
     return db.message.findMany({
       where: {
-        orderId: orderId ?? null,
+        orderId,
         createdAt: before
           ? { lt: new Date(z.iso.datetime().parse(before)) }
           : undefined,
