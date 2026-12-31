@@ -1,0 +1,13 @@
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:3201:3000"
+  api:
+    restart: "no"
+  db:
+    ports:
+      - "127.0.0.1:55443:5432"
+    restart: "no"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes: !reset []

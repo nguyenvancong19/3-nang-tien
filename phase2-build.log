@@ -1,0 +1,66 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 276B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 76B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [1/7] FROM docker.io/library/node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+#5 resolve docker.io/library/node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e 0.0s done
+#5 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 50.96kB 0.0s done
+#4 DONE 0.0s
+
+#6 [2/7] WORKDIR /app
+#6 CACHED
+
+#7 [3/7] RUN apt-get update && apt-get install -y openssl
+#7 CACHED
+
+#8 [4/7] COPY package*.json ./
+#8 CACHED
+
+#9 [5/7] RUN npm ci
+#9 CACHED
+
+#10 [6/7] COPY . .
+#10 DONE 0.0s
+
+#11 [7/7] RUN npx prisma generate && npm run build
+#11 2.820 Prisma schema loaded from prisma/schema.prisma
+#11 4.615 
+#11 4.615 ✔ Generated Prisma Client (v6.19.0) to ./node_modules/@prisma/client in 1.01s
+#11 4.615 
+#11 4.615 Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+#11 4.615 
+#11 4.615 Tip: Need your database queries to be 1000x faster? Accelerate offers you that and more: https://pris.ly/tip-2-accelerate
+#11 4.615 
+#11 4.968 
+#11 4.968 > build
+#11 4.968 > tsc
+#11 4.968 
+#11 DONE 10.2s
+
+#12 exporting to image
+#12 exporting layers
+#12 exporting layers 4.5s done
+#12 exporting manifest sha256:34edbb552f81667ed092fda0885edeb407b4e0f71fd91f0385ff6977ece15e35 0.0s done
+#12 exporting config sha256:a5bf8b07b8a4239e1d8eecc4e9c32d5e2ce99111c0eb9187bd1ddb2f915fd02b 0.0s done
+#12 exporting attestation manifest sha256:1b4f1f2921259e29d3a991d12d612009ce2422aeb2c7ab0ca60143b01f66f375 0.1s done
+#12 exporting manifest list sha256:03e3d2ec94fe90e2ebbe2d726291e70386ba4447c69c07d57e32c8117e289e16
+#12 exporting manifest list sha256:03e3d2ec94fe90e2ebbe2d726291e70386ba4447c69c07d57e32c8117e289e16 0.0s done
+#12 naming to docker.io/library/seafood-phase2-backend:check done
+#12 unpacking to docker.io/library/seafood-phase2-backend:check
+#12 unpacking to docker.io/library/seafood-phase2-backend:check 0.5s done
+#12 DONE 5.2s
