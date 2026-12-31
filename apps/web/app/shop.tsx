@@ -342,7 +342,7 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
                 : "Đang kết nối"}
           </small>
         </div>
-        {!connected && <WifiOff size={18} />}
+        {staff && !connected && <WifiOff size={18} />}
         {staff && !admin && (
           <a aria-label="Cài đặt" href="/admin/settings">
             <Settings />
