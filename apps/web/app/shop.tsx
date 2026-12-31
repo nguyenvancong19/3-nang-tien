@@ -32,7 +32,7 @@ import {
 } from "./data";
 import Inventory from "./stock";
 import Orders from "./orders";
-import SettingsPanel, { Accounts } from "./admin";
+import SettingsPanel, { Accounts, Profile } from "./admin";
 import { Chat, Stats } from "./social";
 
 let sound: AudioContext | undefined;
@@ -173,6 +173,7 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     [unread, mark] = useState(false);
   const [chatVersion, reloadChat] = useState(0);
   const user = useData<User>("auth/me", version, fail);
+  const [profileOpen, showProfile] = useState(false);
   const staff = user?.role === "USER";
   const config = useData<Config>(staff ? "settings" : null, version, fail);
   const rows = useData<Stock[]>(staff ? "inventory" : null, version, fail);
@@ -333,14 +334,19 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
         )}
         <div className="grow">
           <b>{config?.shopName || "Ba Nàng Tiên"}</b>
-          <small>
-            {user?.name} ·{" "}
-            {user?.role === "ADMIN"
-              ? "Quản trị viên"
-              : connected
-                ? "Trực tuyến"
-                : "Đang kết nối"}
-          </small>
+          {staff ? (
+            <button
+              className="profile-link"
+              aria-label="Tài khoản cá nhân"
+              onClick={() => showProfile(true)}
+            >
+              <UserRound size={15} />
+              <span>{user.name}</span> ·{" "}
+              {connected ? "Trực tuyến" : "Đang kết nối"}
+            </button>
+          ) : (
+            <small>{user?.name} · Quản trị viên</small>
+          )}
         </div>
         {staff && !connected && <WifiOff size={18} />}
         {staff && !admin && (
@@ -362,6 +368,16 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
           <LogOut size={20} />
         </button>
       </header>
+      {staff && profileOpen && (
+        <Profile
+          user={user}
+          save={save}
+          close={() => {
+            showProfile(false);
+            fail("");
+          }}
+        />
+      )}
       {error &&
         alertTarget &&
         createPortal(<p role="alert">{error}</p>, alertTarget)}

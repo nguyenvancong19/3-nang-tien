@@ -298,38 +298,7 @@ export function Accounts({
       </button>
       {changing && (
         <Sheet title="Đổi mật khẩu admin" close={() => setChanging(false)}>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const values = new FormData(e.currentTarget);
-              if (
-                await save("auth/password", Object.fromEntries(values), "PATCH")
-              )
-                logout();
-            }}
-          >
-            <label>
-              Mật khẩu hiện tại
-              <input
-                type="password"
-                name="currentPassword"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <label>
-              Mật khẩu mới
-              <input
-                type="password"
-                name="newPassword"
-                autoComplete="new-password"
-                required
-                minLength={8}
-                maxLength={72}
-              />
-            </label>
-            <button className="primary">Lưu và đăng xuất</button>
-          </form>
+          <PasswordForm save={save} />
         </Sheet>
       )}
       {account !== undefined && (
@@ -380,5 +349,114 @@ export function Accounts({
         </Sheet>
       )}
     </>
+  );
+}
+
+function PasswordForm({ save }: { save: Save }) {
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const values = new FormData(e.currentTarget);
+        if (await save("auth/password", Object.fromEntries(values), "PATCH"))
+          logout();
+      }}
+    >
+      <label>
+        Mật khẩu hiện tại
+        <input
+          type="password"
+          name="currentPassword"
+          autoComplete="current-password"
+          required
+        />
+      </label>
+      <label>
+        Mật khẩu mới
+        <input
+          type="password"
+          name="newPassword"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          maxLength={72}
+        />
+      </label>
+      <label>
+        Xác nhận mật khẩu mới
+        <input
+          type="password"
+          name="confirmPassword"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          maxLength={72}
+        />
+      </label>
+      <small>
+        Tối thiểu 8 ký tự, tối đa 72 byte. Bạn sẽ cần đăng nhập lại trên các
+        thiết bị.
+      </small>
+      <button className="primary">Lưu và đăng xuất</button>
+    </form>
+  );
+}
+
+export function Profile({
+  user,
+  save,
+  close,
+}: {
+  user: User;
+  save: Save;
+  close: () => void;
+}) {
+  const [changing, setChanging] = useState(false);
+  return (
+    <Sheet
+      title={changing ? "Đổi mật khẩu" : "Tài khoản cá nhân"}
+      close={close}
+    >
+      {changing ? (
+        <PasswordForm save={save} />
+      ) : (
+        <>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const name = String(
+                new FormData(e.currentTarget).get("name"),
+              ).trim();
+              if (
+                name === user.name ||
+                (await save("auth/me", { name }, "PATCH"))
+              )
+                close();
+            }}
+          >
+            <label>
+              Tên đăng nhập
+              <input readOnly value={user.username} />
+            </label>
+            <label>
+              Tên hiển thị
+              <input
+                name="name"
+                autoComplete="name"
+                defaultValue={user.name}
+                maxLength={150}
+                required
+                pattern=".*\S.*"
+                title="Nhập tên có ít nhất một ký tự ngoài khoảng trắng"
+              />
+            </label>
+            <button className="primary">Lưu tên hiển thị</button>
+          </form>
+          <button className="soft" onClick={() => setChanging(true)}>
+            Đổi mật khẩu
+          </button>
+        </>
+      )}
+    </Sheet>
   );
 }

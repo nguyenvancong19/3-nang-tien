@@ -751,3 +751,26 @@ hr {
     scroll-padding-bottom: 78px;
   }
 }
+
+header .grow .profile-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.profile-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.profile-link svg {
+  flex-shrink: 0;
+}

@@ -9,6 +9,7 @@ import {
   Query,
   Body,
   UnauthorizedException,
+  BadRequestException,
   HttpException,
 } from "@nestjs/common";
 import { compare, hash } from "bcryptjs";
@@ -62,6 +63,13 @@ const settings = z
   })
   .partial();
 const attempts = new Map<string, { count: number; end: number }>();
+function limitAttempts(key: string) {
+  for (const [name, entry] of attempts)
+    if (entry.end < Date.now()) attempts.delete(name);
+  const entry = attempts.get(key) ?? { count: 0, end: Date.now() + 60000 };
+  attempts.set(key, entry);
+  if (++entry.count > 10) throw new HttpException("Thử lại sau", 429);
+}
 @Controller()
 export class Api {
   constructor(
@@ -71,11 +79,7 @@ export class Api {
   @Post("auth/login") async login(@Body() input: unknown) {
     const credentials = z.object({ username, password }).parse(input);
     const key = credentials.username;
-    for (const [name, entry] of attempts)
-      if (entry.end < Date.now()) attempts.delete(name);
-    const entry = attempts.get(key) ?? { count: 0, end: Date.now() + 60000 };
-    attempts.set(key, entry);
-    if (++entry.count > 10) throw new HttpException("Thử lại sau", 429);
+    limitAttempts(key);
     const user = await db.user.findUnique({
       where: { username: key },
       select: { ...profile, passwordHash: true, sessionVersion: true },
@@ -169,28 +173,55 @@ export class Api {
     return { id };
   }
 
+  @Patch("auth/me") async changeName(
+    @Req() req: { user: Account },
+    @Body() input: unknown,
+  ) {
+    const { name } = z.strictObject({ name: label }).parse(input);
+    return db.user.update({
+      where: { id: req.user.id, role: "USER", locked: false, deletedAt: null },
+      data: { name },
+      select: profile,
+    });
+  }
+
   @Patch("auth/password") async changeOwnPassword(
     @Req() req: { user: Account },
     @Body() input: unknown,
   ) {
     const data = z
-      .strictObject({ currentPassword: password, newPassword: password })
+      .strictObject({
+        currentPassword: password,
+        newPassword: password,
+        confirmPassword: password,
+      })
       .parse(input);
+    if (data.newPassword !== data.confirmPassword)
+      throw new BadRequestException("Mật khẩu xác nhận không khớp");
+    if (data.currentPassword === data.newPassword)
+      throw new BadRequestException("Mật khẩu mới phải khác mật khẩu hiện tại");
+    const attemptKey = "password:" + req.user.id;
+    limitAttempts(attemptKey);
     const current = await db.user.findUniqueOrThrow({
-      where: { id: req.user.id, role: "ADMIN" },
+      where: { id: req.user.id, locked: false, deletedAt: null },
       select: { passwordHash: true, sessionVersion: true },
     });
     if (!(await compare(data.currentPassword, current.passwordHash)))
-      throw new UnauthorizedException();
+      throw new BadRequestException("Mật khẩu hiện tại không đúng");
     const passwordHash = await hash(data.newPassword, 12);
-    await db.user.update({
-      where: {
-        id: req.user.id,
-        role: "ADMIN",
-        sessionVersion: current.sessionVersion,
-      },
-      data: { passwordHash, sessionVersion: { increment: 1 } },
+    await transaction(async (tx) => {
+      await tx.user.update({
+        where: {
+          id: req.user.id,
+          locked: false,
+          sessionVersion: current.sessionVersion,
+        },
+        data: { passwordHash, sessionVersion: { increment: 1 } },
+      });
+      await tx.pushSubscription.deleteMany({ where: { userId: req.user.id } });
     });
+    attempts.delete(attemptKey);
+    this.live.server.in(req.user.id).disconnectSockets(true);
     return { changed: true };
   }
   @Get("admin/logs") logs(@Query("orderId") orderId?: string) {

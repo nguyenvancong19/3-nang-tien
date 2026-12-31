@@ -32,7 +32,6 @@ const accountHandlers = new Set<Function>([
   Api.prototype.add,
   Api.prototype.updateUser,
   Api.prototype.removeUser,
-  Api.prototype.changeOwnPassword,
 ]);
 
 export async function start() {
@@ -50,7 +49,10 @@ export async function start() {
         req.headers.authorization?.match(/^Bearer (.+)$/)?.[1],
       );
       const handler = ctx.getHandler();
-      if (handler !== Api.prototype.me) {
+      if (
+        handler !== Api.prototype.me &&
+        handler !== Api.prototype.changeOwnPassword
+      ) {
         const requiredRole = accountHandlers.has(handler) ? "ADMIN" : "USER";
         if (user.role !== requiredRole) throw new ForbiddenException();
       }

@@ -175,19 +175,54 @@ try {
     name: "New",
     password,
   });
+  await call(admin, "auth/me", { name: "Test" }, "PATCH", 403);
+  await call(other, "auth/me", { name: "   " }, "PATCH", 400);
+  await call(
+    other,
+    "auth/me",
+    { name: "Test", role: "ADMIN", id: user.id },
+    "PATCH",
+    400,
+  );
+  const profile = await call(
+    other,
+    "auth/me",
+    { name: "  Lan Nguyễn  " },
+    "PATCH",
+  );
+  assert.equal(profile.name, "Lan Nguyễn");
+  assert.equal(profile.username, otherName);
+  assert(!("passwordHash" in profile));
+  const change = {
+    currentPassword: password,
+    newPassword: "new-" + password,
+    confirmPassword: "new-" + password,
+  };
   await call(
     other,
     "auth/password",
-    { currentPassword: password, newPassword: password },
+    { ...change, confirmPassword: "mismatch" },
     "PATCH",
-    403,
+    400,
   );
   await call(
-    admin,
+    other,
     "auth/password",
-    { currentPassword: password, newPassword: "new-" + password },
+    { ...change, currentPassword: "incorrect" },
     "PATCH",
+    400,
   );
+  await call(other, "auth/password", { ...change, id: me.id }, "PATCH", 400);
+  await call(other, "auth/password", change, "PATCH");
+  await call(other, "auth/me", undefined, "GET", 401);
+  await call("", "auth/login", { username: otherName, password }, "POST", 401);
+  const newSession = await call("", "auth/login", {
+    username: otherName,
+    password: change.newPassword,
+  });
+  assert.equal(newSession.user.role, "USER");
+  await call(newSession.token, "admin/users", undefined, "GET", 403);
+  await call(admin, "auth/password", change, "PATCH");
   await call(admin, "auth/me", undefined, "GET", 401);
   await call("", "auth/login", {
     username: "admin",
