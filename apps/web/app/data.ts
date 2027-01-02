@@ -135,11 +135,13 @@ export function logout() {
       .catch(() => {});
   location.replace("/");
 }
+class TemporaryConnectionError extends Error {}
 export async function request(
   path: string,
   data?: object,
   method = data ? "POST" : "GET",
 ): Promise<Response> {
+  const session = localStorage.getItem("token");
   const response = await fetch("/api/" + path, {
     method,
     cache: "no-store",
@@ -147,11 +149,24 @@ export async function request(
       ...(data instanceof FormData
         ? {}
         : { "Content-Type": "application/json" }),
-      Authorization: "Bearer " + localStorage.getItem("token"),
+      Authorization: "Bearer " + session,
     },
     body: data instanceof FormData ? data : JSON.stringify(data),
   });
-  if (response.status === 401 && path !== "auth/login") logout();
+  if (
+    response.status === 401 &&
+    path !== "auth/login" &&
+    session &&
+    session === localStorage.getItem("token")
+  )
+    logout();
+  if (
+    [502, 503, 504].includes(response.status) ||
+    response.headers.get("content-type")?.includes("text/html")
+  )
+    throw new TemporaryConnectionError(
+      "Máy chủ đang kết nối lại. Hãy kiểm tra dữ liệu trước khi gửi lại.",
+    );
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw Error(
@@ -191,15 +206,35 @@ export function useData<T>(
   useEffect(() => {
     if (!path) return;
     let active = true;
-    api<T>(path)
-      .then((value) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const read = async () => {
+      try {
+        const value = await api<T>(path);
         if (active) set({ path, value });
-      })
-      .catch((e) => {
-        if (active) fail(e.message);
-      });
+      } catch (e) {
+        if (!active) return;
+        if (
+          (e instanceof TemporaryConnectionError || e instanceof TypeError) &&
+          attempts < 5
+        ) {
+          timer = setTimeout(
+            read,
+            [1500, 3000, 6000, 12000, 20000][attempts++],
+          );
+          return;
+        }
+        fail(
+          e instanceof TypeError
+            ? "Không kết nối được máy chủ"
+            : (e as Error).message,
+        );
+      }
+    };
+    void read();
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [path, version, fail]);
   return result?.path === path ? result.value : undefined;

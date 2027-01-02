@@ -1,4 +1,4 @@
-const cache = "seafood-v3";
+const cache = "seafood-v4";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     caches
@@ -15,6 +15,7 @@ self.addEventListener("activate", (event) =>
       self.clients.claim(),
       caches.delete("seafood-v1"),
       caches.delete("seafood-v2"),
+      caches.delete("seafood-v3"),
     ]),
   ),
 );
@@ -22,9 +23,39 @@ self.addEventListener("fetch", (event) => {
   const req = event.request,
     url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
-  if (req.mode === "navigate")
-    event.respondWith(fetch(req).catch(() => caches.match("/offline.html")));
-  else if (
+  if (
+    req.mode === "navigate" &&
+    ["/", "/admin/settings", "/admin/settings/"].includes(url.pathname)
+  ) {
+    // Render can return its own HTML with HTTP 200 while the free service wakes.
+    const first = fetch(req)
+      .then(async (response) => {
+        if (
+          !response.ok ||
+          !(response.headers.get("content-type") || "").includes("text/html")
+        )
+          return null;
+        return (await response.clone().text()).includes('href="/manifest.json"')
+          ? response
+          : null;
+      })
+      .catch(() => null);
+    event.waitUntil(first.then(() => {}));
+    event.respondWith(
+      (async () => {
+        const page = await Promise.race([
+          first,
+          new Promise((resolve) => setTimeout(() => resolve(null), 3500)),
+        ]);
+        return (
+          page ||
+          (await caches.match("/offline.html")) ||
+          (await first) ||
+          Response.error()
+        );
+      })(),
+    );
+  } else if (
     url.pathname.startsWith("/_next/static/") ||
     /^\/(180|192|512)\.png$/.test(url.pathname)
   )

@@ -242,15 +242,31 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     reloadChat((n) => n + 1);
   }, []);
   useEffect(() => {
+    const reconnect = () => {
+      if (!document.hidden) sync();
+    };
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) reconnect();
+    };
+    window.addEventListener("online", reconnect);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [sync]);
+  useEffect(() => {
     if (!user || !staff) return;
     const socket = io({
       auth: { token },
       transports: ["websocket", "polling"],
       tryAllTransports: true,
     });
+    let retryAuth: ReturnType<typeof setTimeout> | undefined;
     let connectedOnce = false;
     const startedAt = Date.now();
     socket.on("connect", () => {
+      clearTimeout(retryAuth);
       online(true);
       if (connectedOnce || Date.now() - startedAt > 5000) sync();
       connectedOnce = true;
@@ -261,6 +277,12 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     });
     socket.on("connect_error", (e) => {
       if (e.message === "Unauthorized") sync();
+      if (e.message === "Temporarily unavailable") {
+        clearTimeout(retryAuth);
+        retryAuth = setTimeout(() => {
+          if (!document.hidden && !socket.connected) socket.connect();
+        }, 5000);
+      }
     });
     socket.on("presence", setPresence);
     socket.on("settings:changed", () => refreshConfig((n) => n + 1));
@@ -316,6 +338,7 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
     }, 60000);
     return () => {
       clearTimeout(pending);
+      clearTimeout(retryAuth);
       socket.disconnect();
       navigator.serviceWorker?.removeEventListener("message", notification);
       document.removeEventListener("visibilitychange", resume);
@@ -487,7 +510,9 @@ function Workspace({ token, admin }: { token: string; admin: boolean }) {
       {user?.role === "ADMIN" ? (
         <Accounts {...{ save, version, fail }} />
       ) : !ready ? (
-        <p className="empty">Đang tải…</p>
+        <p className="empty" role="status">
+          Đang kết nối cửa hàng…
+        </p>
       ) : admin && config ? (
         <SettingsPanel {...{ config, save, version, fail }} />
       ) : (

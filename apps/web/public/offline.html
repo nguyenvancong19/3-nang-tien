@@ -1,1 +1,93 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mất kết nối</title><body style="font:18px system-ui;color:#006760;padding:10vw"><h1>Đang ngoại tuyến</h1><p>Kết nối lại để xem tồn kho và đơn hàng mới nhất.</p><a href="/">Thử lại</a></body></html>
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#006760" />
+    <title>Đang kết nối · Ba Nàng Tiên</title>
+    <style>
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+        background: #f6f8f5;
+        color: #113e38;
+        font: 17px/1.55 system-ui;
+      }
+      main {
+        text-align: center;
+        max-width: 25rem;
+        padding: 1.5rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+      }
+      button {
+        padding: 12px 22px;
+        background: #006760;
+        border: 0;
+        border-radius: 14px;
+        color: white;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img width="72" height="72" src="/192.png" alt="" />
+      <h1>Ba Nàng Tiên</h1>
+      <p role="status">Đang kết nối lại với cửa hàng…</p>
+      <button type="button">Thử lại ngay</button>
+    </main>
+    <script>
+      const statusText = document.querySelector("p");
+      const retry = document.querySelector("button");
+      let timer,
+        attempts = 0;
+      async function resume() {
+        if (retry.disabled) return;
+        clearTimeout(timer);
+        if (!navigator.onLine) {
+          statusText.textContent =
+            "Máy đang mất mạng. App sẽ thử lại khi có kết nối.";
+          return;
+        }
+        retry.disabled = true;
+        statusText.textContent =
+          "Đang kết nối lại. Máy chủ có thể cần khoảng một phút để khởi động.";
+        try {
+          // A protected endpoint returns 401 only once the API is listening.
+          const response = await fetch("/api/auth/me", {
+            credentials: "omit",
+            cache: "no-store",
+            signal: AbortSignal.timeout(12000),
+          });
+          if (
+            response.status === 401 &&
+            response.headers.get("content-type")?.includes("application/json")
+          ) {
+            location.reload();
+            return;
+          }
+        } catch {}
+        retry.disabled = false;
+        attempts++;
+        if (attempts < 10)
+          timer = setTimeout(resume, Math.min(2000 * attempts, 10000));
+        else
+          statusText.textContent =
+            "Vẫn chưa kết nối được. Hãy kiểm tra mạng và nhấn Thử lại ngay.";
+      }
+      retry.onclick = () => {
+        attempts = 0;
+        resume();
+      };
+      window.addEventListener("online", retry.onclick);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) resume();
+      });
+      resume();
+    </script>
+  </body>
+</html>

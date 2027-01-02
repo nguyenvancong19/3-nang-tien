@@ -2,6 +2,7 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import { JwtService } from "@nestjs/jwt";
 import {
   UnauthorizedException,
+  ServiceUnavailableException,
   ConflictException,
   BadRequestException,
 } from "@nestjs/common";
@@ -17,18 +18,31 @@ if (!secret || secret.length < 32)
   throw Error("JWT_SECRET requires 32 characters");
 export const jwt = new JwtService({ secret, signOptions: { expiresIn: "7d" } });
 export async function authenticate(token: string) {
+  let claims: { sub: string; v: number; exp: number };
   try {
-    const { sub, v, exp } = jwt.verify<{ sub: string; v: number; exp: number }>(
-      token,
-    );
-    const user = await db.user.findUniqueOrThrow({
-      where: { id: sub, sessionVersion: v, locked: false },
-      select: profile,
-    });
-    return { user, exp };
+    claims = jwt.verify(token);
+    if (
+      typeof claims.sub !== "string" ||
+      !Number.isInteger(claims.v) ||
+      !Number.isFinite(claims.exp)
+    )
+      throw new UnauthorizedException();
   } catch {
     throw new UnauthorizedException();
   }
+  // A transient database outage must never invalidate a valid session.
+  const user = await db.user
+    .findUnique({
+      where: { id: claims.sub, sessionVersion: claims.v, locked: false },
+      select: profile,
+    })
+    .catch(() => {
+      throw new ServiceUnavailableException(
+        "Chưa kết nối được dữ liệu. Vui lòng thử lại.",
+      );
+    });
+  if (!user) throw new UnauthorizedException();
+  return { user, exp: claims.exp };
 }
 export const password = z
   .string()

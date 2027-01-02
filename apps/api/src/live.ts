@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from "@nestjs/common";
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -52,8 +53,14 @@ export class Live {
         if (session.user.role !== "USER") throw Error();
         socket.data = { ...session, token };
         next();
-      } catch {
-        next(Error("Unauthorized"));
+      } catch (e) {
+        next(
+          Error(
+            e instanceof ServiceUnavailableException
+              ? "Temporarily unavailable"
+              : "Unauthorized",
+          ),
+        );
       }
     });
   }
